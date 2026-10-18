@@ -2,7 +2,7 @@
 
 `DFTs(filename)` reads `filename.jpg`, converts it to a grayscale image
 `f(x, y)`, takes its 2-D DFT `F(u, v) = |F(u, v)| e^{jΦ(u, v)}`, and saves
-four reconstructions next to the input:
+four reconstructions to `output_images/`:
 
 | File            | Spectrum inverted               | What you see                              |
 |-----------------|---------------------------------|-------------------------------------------|
@@ -16,8 +16,13 @@ four reconstructions next to the input:
 ```bash
 python -m venv .venv
 .venv/Scripts/python -m pip install -r requirements-dev.txt
-.venv/Scripts/python main.py image1.jpg image2.jpg image3.jpg
+.venv/Scripts/python main.py
 ```
+
+With no arguments, `main.py` processes every `.jpg` in `input_images/`.
+You can also name images: `main.py image1 image3`. A name is used as
+given if that file exists; otherwise it is looked up in `input_images/`.
+Results always go to `output_images/`, which is created if missing.
 
 From Python, `DFTs("image1")` and `DFTs("image1.jpg")` both work. If
 the name has no extension, `.jpg` is assumed, because the assignment
@@ -37,13 +42,25 @@ and pytest. All versions are pinned, as in HW1.
 ## Layout
 
 ```
-main.py               DFTs(filename) and the command-line entry point
-dft_experiment.py     Reconstruction (one F_k + how to save it), DFTExperiment (runs all four)
-fourier_spectrum.py   FourierSpectrum: the DFT and its four edits
-intensity_mapping.py  IntensityMapper strategies: real values -> 8-bit gray levels
-grayscale_image.py    GrayscaleImage: load as grayscale, save as JPEG
-tests/test_dft.py     Each edit checked against its known spatial effect
+HW2/
+├── main.py                   DFTs(filename), the input/output folders, and the command line
+├── dft_lab/                  the implementation, as a package
+│   ├── dft_experiment.py     Reconstruction (one F_k + how to save it), DFTExperiment (runs all four)
+│   ├── fourier_spectrum.py   FourierSpectrum: the DFT and its four edits
+│   ├── intensity_mapping.py  IntensityMapper strategies: real values -> 8-bit gray levels
+│   └── grayscale_image.py    GrayscaleImage: load as grayscale, save as JPEG
+├── input_images/             image1-3.jpg, the assignment's inputs
+├── output_images/            image11.jpg ... image34.jpg, the saved results
+├── tests/test_dft.py         each edit checked against its known spatial effect
+├── requirements.txt          runtime dependencies
+├── requirements-dev.txt      plus flake8, pep8-naming, pytest
+└── pytest.ini                puts HW2/ on the import path for tests
 ```
+
+`main.py` stays at the top of `HW2/` as the assignment's entry point and
+is the only file that knows the folder layout. `dft_lab` takes input and
+output folders as arguments, so it doesn't depend on where it's run
+from.
 
 ## Design choices
 
@@ -59,12 +76,13 @@ Each class does one job:
   edit can't leak into another.
 - **`Reconstruction`** is a frozen dataclass that pairs an edit with the
   intensity mapper used to save its result. All four parts of the
-  assignment are one table, `RECONSTRUCTIONS` in `dft_experiment.py`.
+  assignment are one table, `RECONSTRUCTIONS` in `dft_lab/dft_experiment.py`.
   Adding a fifth spectrum edit means adding one row; no control flow
   changes.
 - **`DFTExperiment`** handles filenames and orchestration: it resolves
-  the input path, builds output names (`stem + index + .jpg`), and runs
-  each reconstruction.
+  the input path (falling back to `input_dir`), builds output names
+  (`output_dir / stem + index + .jpg`), and runs each reconstruction.
+  Without an `output_dir`, results go beside the input.
 - **`IntensityMapper`** is an abstract base class with one concrete
   strategy per way of turning real numbers into 0-255. The math stays
   separate from display decisions. Keeping display choices in their own
@@ -171,5 +189,7 @@ the fine edge detail in `f₁`.
 - 5.3 equals `np.roll(f, (M/2, N/2))` for even sizes;
 - 5.3 on an odd axis gives a real part equal to the line mean;
 - 5.4 equals `f[(−x) mod M, (−y) mod N]`;
-- `DFTExperiment` writes `name1.jpg`…`name4.jpg` at the input's size,
-  whether or not `.jpg` was given.
+- `DFTExperiment` finds the input in `input_dir` and writes
+  `name1.jpg`…`name4.jpg` to `output_dir` at the input's size, whether or
+  not `.jpg` was given;
+- without an `output_dir`, results are saved beside the input.

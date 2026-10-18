@@ -3,9 +3,8 @@
 import numpy as np
 import pytest
 
-from dft_experiment import RECONSTRUCTIONS, DFTExperiment
-from fourier_spectrum import FourierSpectrum
-from grayscale_image import GrayscaleImage
+from dft_lab import RECONSTRUCTIONS, DFTExperiment, FourierSpectrum
+from dft_lab.grayscale_image import GrayscaleImage
 
 
 @pytest.fixture
@@ -60,12 +59,21 @@ def test_reflection_reverses_coordinates(image, spectrum):
 
 @pytest.mark.parametrize("name", ["photo", "photo.jpg"])
 def test_experiment_saves_numbered_files(tmp_path, image, name):
-    GrayscaleImage(image.astype(np.uint8)).save(tmp_path / "photo.jpg")
-    saved = DFTExperiment(tmp_path / name).run()
-    assert [path.name for path in saved] == [
-        f"photo{r.index}.jpg" for r in RECONSTRUCTIONS]
+    input_dir, output_dir = tmp_path / "in", tmp_path / "out"
+    input_dir.mkdir()
+    GrayscaleImage(image.astype(np.uint8)).save(input_dir / "photo.jpg")
+    saved = DFTExperiment(name, input_dir=input_dir,
+                          output_dir=output_dir).run()
+    assert saved == [output_dir / f"photo{r.index}.jpg"
+                     for r in RECONSTRUCTIONS]
     for path in saved:
         assert GrayscaleImage.load(path).pixels.shape == image.shape
+
+
+def test_experiment_defaults_to_saving_beside_input(tmp_path, image):
+    GrayscaleImage(image.astype(np.uint8)).save(tmp_path / "photo.jpg")
+    saved = DFTExperiment(tmp_path / "photo").run()
+    assert all(path.parent == tmp_path for path in saved)
 
 
 def test_modulation_on_odd_axis_averages_real_part():

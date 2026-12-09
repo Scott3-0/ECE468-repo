@@ -1,0 +1,6 @@
+tensorflow==2.22.0
+keras==3.16.0
+numpy==2.5.5
+matplotlib==3.11.2
+ai-edge-litert==2.3.0
+ai-edge-quantizer==0.10.1

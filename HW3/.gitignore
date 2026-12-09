@@ -1,0 +1,5 @@
+# LaTeX build files
+written/*.aux
+written/*.log
+written/*.out
+written/*.synctex.gz

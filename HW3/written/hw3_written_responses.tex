@@ -1,0 +1,145 @@
+\documentclass[11pt]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath, amssymb}
+\usepackage{booktabs}
+\usepackage{enumitem}
+
+\setlist{itemsep=4pt}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{8pt}
+\renewcommand{\arraystretch}{1.2}
+
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\Var}{\operatorname{Var}}
+
+\begin{document}
+
+\begin{center}
+  {\Large ECE468/CS559: Homework 3}\\[4pt]
+  Scott \quad\textbullet\quad \today
+\end{center}
+
+\section*{Problem 1}
+
+\[
+h=\frac18\begin{bmatrix}1&2&1\\0&0&0\\-1&-2&-1\end{bmatrix},
+\qquad
+w=\frac18\begin{bmatrix}0&1&0\\1&4&1\\0&1&0\end{bmatrix},
+\qquad
+g=f+\eta,\quad \sigma^2=1 .
+\]
+
+Filtering is linear, so $k\star g = k\star f + k\star\eta$. The content and
+the noise can be treated separately.
+
+\subsection*{1) Output noise variance}
+
+Write each filter as a weighted sum of shifted deltas. Take the Laplacian
+as a reference:
+\[
+\nabla^2 = \delta(x{+}1,y)+\delta(x{-}1,y)+\delta(x,y{+}1)
++\delta(x,y{-}1)-4\delta(x,y).
+\]
+Then $w$ is the identity plus an eighth of the Laplacian:
+\[
+w = \delta + \tfrac18\nabla^2
+  = \tfrac12\,\delta(x,y)
+  + \tfrac18\big[\delta(x{\pm}1,y)+\delta(x,y{\pm}1)\big],
+\]
+and $h$ is a difference of two weighted rows of deltas:
+\[
+h = \tfrac18\big[\delta(x{+}1,y{+}1)+2\delta(x{+}1,y)+\delta(x{+}1,y{-}1)\big]
+  - \tfrac18\big[\delta(x{-}1,y{+}1)+2\delta(x{-}1,y)+\delta(x{-}1,y{-}1)\big].
+\]
+
+Convolving $\eta$ with a shifted delta just shifts it,
+$\delta(x{-}x_i,y{-}y_i)\star\eta = \eta(x{-}x_i,y{-}y_i)$. So any filter
+$k=\sum_i a_i\,\delta(x{-}x_i,y{-}y_i)$ gives a weighted sum of shifted
+noise samples:
+\[
+k\star\eta = \sum_i a_i\,\eta_i,
+\qquad \eta_i = \eta(x{-}x_i,\,y{-}y_i).
+\]
+
+The noise is white, $\E[\eta_i\eta_j] = \sigma^2\delta_{ij}$, so every
+cross term drops out:
+\[
+\Var[k\star\eta]
+= \sum_i\sum_j a_i a_j\,\E[\eta_i\eta_j]
+= \sigma^2\sum_i a_i^2 .
+\]
+
+Plugging in the delta weights:
+\[
+\sigma_w^2 = \Big(\tfrac12\Big)^2 + 4\Big(\tfrac18\Big)^2
+           = \frac14+\frac1{16} = \frac{5}{16} = 0.3125,
+\qquad
+\sigma_h^2 = \frac{2\,(1^2+2^2+1^2)}{64} = \frac{3}{16} = 0.1875 .
+\]
+
+So $h$ leaves \emph{less} noise. That alone doesn't settle it, though: a
+filter that outputs all zeros has no noise either. We also need to see
+what happens to the image.
+
+\subsection*{2) Effect on image content}
+
+Take a constant region, $f = c$:
+\[
+h\star f = c\sum h = 0,
+\qquad
+w\star f = c\sum w = c .
+\]
+
+\begin{itemize}
+  \item \textbf{$h$ erases the image.} Every flat region becomes $0$, so
+    what is left there is pure noise. $h$ is the Sobel operator, an edge
+    detector ($\approx -\partial f/\partial x$), not a smoother.
+  \item \textbf{$w$ keeps the image.} Flat regions (and linear ramps) pass
+    through unchanged, and the noise drops from $1$ to $5/16$. $w$ is a
+    low-pass averaging filter; its only cost is slight edge blurring.
+\end{itemize}
+
+\subsection*{Conclusion}
+
+\begin{center}
+\begin{tabular}{lccc}
+  \toprule
+  & Noise variance & $\sum k$ & Constant $c \mapsto$ \\
+  \midrule
+  $h$ & $3/16$ & $0$ & $0$ \\
+  $w$ & $5/16$ & $1$ & $c$ \\
+  \bottomrule
+\end{tabular}
+\end{center}
+
+\textbf{$\boldsymbol{w}$ is the better denoiser.} It reduces the noise and
+preserves the image. $h$ has lower noise only because it removes the
+image along with it.
+
+\section*{Problem 2 (results)}
+
+\texttt{Denoise(filename)} in \texttt{main.py}, run on
+\texttt{Hollywood\_sign.jpg} (seed 468).
+
+\begin{center}
+\begin{tabular}{lcc}
+  \toprule
+  PSNR vs.\ clean image & Gaussian noise & Salt and pepper \\
+  \midrule
+  Noisy                    & 17.97 dB & \phantom{0}8.31 dB \\
+  $3\times3$ Gaussian      & 23.76 dB & 16.32 dB \\
+  $7\times7$ Gaussian      & 24.27 dB & 17.70 dB \\
+  Adaptive                 & 23.40 dB & 15.75 dB \\
+  \bottomrule
+\end{tabular}
+\end{center}
+
+\begin{itemize}
+  \item \textbf{Gaussian noise:} every filter gains about 6 dB. The
+    adaptive filter keeps edges sharper.
+  \item \textbf{Salt and pepper:} this noise is biased and very strong, so
+    linear filters can't fully remove it. A median filter would do better.
+\end{itemize}
+
+\end{document}

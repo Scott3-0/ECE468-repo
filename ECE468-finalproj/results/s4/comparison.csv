@@ -1,0 +1,4 @@
+model,selected_exp,params,best_val_psnr_db,best_epoch,final_val_psnr_db,checkpoint
+Baseline,Baseline_ref,61680,24.4081,10,24.4081,s4_Baseline_Baseline_ref_best.keras
+Net1,Net1_B,209392,24.7263,11,24.4682,s4_Net1_Net1_B_best.keras
+Net2,Net2_B,2076688,25.0535,15,25.0535,s4_Net2_Net2_B_best.keras

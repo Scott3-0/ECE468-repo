@@ -1,0 +1,810 @@
+\documentclass[11pt]{article}
+\usepackage[letterpaper,margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{adjustbox}
+\usepackage[section]{placeins}
+\usepackage{flafter}
+\usepackage[hidelinks]{hyperref}
+\captionsetup{font=small,labelfont=bf}
+\setlist{itemsep=2pt,topsep=4pt}
+\setlength{\parskip}{4pt}
+\setlength{\emergencystretch}{3em}
+
+\title{\textbf{ECE 468 Final Project 2: Deep-Learning Super-Resolution}\\[4pt]
+\large Results Report: Baseline, Net1 and Net2 at $s=4$ (required) and $s=8$ (bonus)}
+\author{Scott Bremmer\\Oregon State University}
+\date{December 9, 2026}
+
+\begin{document}
+\maketitle
+\thispagestyle{empty}
+
+\section*{Overview and common setup}
+
+\paragraph{How this report is organized.}
+Section~\ref{sec:s4} covers the required scale $s=4$ and Section~\ref{sec:s8}
+covers the bonus scale $s=8$. Inside each, subsections 1 to 8 are exactly the
+eight required report components, in the order of the assignment:
+(1) Net1/Net2 architecture tables, (2) Net1 training settings, (3) Net2
+training settings, (4) Net1 PSNR plot, (5) Net2 PSNR plot, (6) selection
+rationale, (7) visual comparison, and (8) final PSNR comparison. So component
+$k$ at $s=4$ is Subsection~1.$k$ and at $s=8$ it is Subsection~2.$k$.
+
+\paragraph{Software and hardware.}
+All three networks were written and trained from scratch with our own
+object-oriented Python code (package \texttt{sr/}, PEP~8), not the provided
+starter programs, which Section~1 of the assignment allows. The framework is
+Keras~3.16.0 running on the PyTorch~2.15.0 (CUDA) backend, with Python~3.12.3,
+NumPy~2.5.5, h5py~3.16.0, Pillow~13.0.0 and Matplotlib~3.11.2. Training ran on
+an NVIDIA GeForce RTX~4060 Laptop GPU under WSL2 Ubuntu.
+
+\paragraph{Data.}
+The fixed HDF5 datasets were generated once with the provided
+\texttt{build\_\allowbreak{}bsds500\_\allowbreak{}sr\_\allowbreak{}pairs.py} from the unmodified \texttt{images.zip}:
+9{,}600 training pairs (\texttt{Data/training\_\allowbreak{}pairs.h5}) and 200 validation
+pairs (\texttt{Data/test\_\allowbreak{}pairs.h5}). All images are grayscale luminance,
+stored as uint8. HR targets are $256\times256$, LR inputs are $64\times64$ at
+$s=4$ and $32\times32$ at $s=8$. Both LR and HR are converted to float32 and
+divided by 255. The same files were used for the Baseline, Net1 and Net2.
+
+\paragraph{Training and evaluation protocol.}
+Every model is trained with the Adam optimizer and the pixelwise MSE loss on
+raw, unclipped outputs. The training set is reshuffled each epoch, and the
+random seed is 468 for every run. After each epoch, all 9{,}600 training
+images and all 200 validation images are evaluated with the current, fixed
+weights. For each image $i$ normalized to $[0,1]$:
+\[
+\mathrm{MSE}_i = \frac{1}{256^2}\sum_{x,y}\big(\hat{y}_i(x,y)-y_i(x,y)\big)^2,
+\qquad
+\mathrm{PSNR}_i = 10\log_{10}\!\frac{1}{\max(\mathrm{MSE}_i,10^{-12})}\ \mathrm{dB}.
+\]
+The reported PSNR is the arithmetic mean of the 200 per-image $\mathrm{PSNR}_i$
+values (not the PSNR of the pooled MSE). PSNR is computed from raw outputs.
+Clipping to $[0,1]$ is used only when an image is displayed. Validation images
+are never used to update weights. Within each experiment, the epoch with the
+maximum mean validation PSNR is kept as that run's best checkpoint. For each
+network, the experiment with the highest maximum is selected.
+
+\paragraph{Baseline.}
+The Baseline is the exact reference network: Conv $5\times5$ ($1\to64$)
++ReLU, Conv $3\times3$ ($64\to64$) +ReLU, Conv $3\times3$ ($64\to32$) +ReLU,
+linear Conv $3\times3$ ($32\to s^2$), then pixel shuffle by $s$. All
+convolutions use stride 1 and same padding, and there is no final sigmoid. It
+was trained separately at each scale with the reference settings: Adam, 10
+epochs, mini-batch 64, learning rate 0.001, MSE loss.
+
+\paragraph{Reference point.}
+As a sanity check (not a trained model), plain bicubic interpolation of the LR
+validation inputs scores 23.8627~dB at $s=4$ and 21.5137~dB at $s=8$ under the
+same metric. All three trained networks beat it at both scales.
+
+\clearpage
+
+\section{Scale $s=4$ (required, LR $64\times64\to$ HR $256\times256$)}\label{sec:s4}
+
+All results in this section are for the upscaling factor $s=4$.
+The Baseline, Net1 and Net2 were trained from scratch at this scale and saved
+as their own checkpoints (\texttt{results/s4/best\_\allowbreak{}models/}).
+
+\subsection{Network architecture tables}
+
+Tables~\ref{tab:s4net1arch} and~\ref{tab:s4net2arch} list the
+best Net1 and Net2 models layer by layer. Every convolution uses stride 1
+and same (zero) padding unless stated otherwise, so the spatial size is kept.
+No cropping is used anywhere. Both networks end with a linear $3\times3$
+convolution to $s^2=16$ channels and a pixel shuffle (depth-to-space) that
+rearranges each group of 16 channels into a $4\times4$ block, which gives the
+$256\times256\times1$ output. Net1 is a deeper plain CNN. Net2 is a
+two-level symmetric encoder-decoder with skip connections and a global
+bicubic residual.
+
+\begin{table}[!htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\caption{Net1 (best: \texttt{Net1\_\allowbreak{}B}) at $s=4$, input 64$\times$64$\times$1.}
+\label{tab:s4net1arch}
+\begin{adjustbox}{max width=\linewidth}
+\begin{tabular}{rlllcllllr}
+\toprule
+\# & Layer & Type & Kernel & Stride & Padding & Channels (in $\to$ out) & Activation & Output ($H\times W\times C$) & Params \\
+\midrule
+0 & \texttt{lr} & Input & -- & -- & -- & 1 & -- & 64$\times$64$\times$1 & 0 \\
+1 & \texttt{conv1} & Conv2D & 5$\times$5 & 1 & same & 1 $\to$ 64 & ReLU & 64$\times$64$\times$64 & 1,664 \\
+2 & \texttt{conv2} & Conv2D & 3$\times$3 & 1 & same & 64 $\to$ 64 & ReLU & 64$\times$64$\times$64 & 36,928 \\
+3 & \texttt{conv3} & Conv2D & 3$\times$3 & 1 & same & 64 $\to$ 64 & ReLU & 64$\times$64$\times$64 & 36,928 \\
+4 & \texttt{conv4} & Conv2D & 3$\times$3 & 1 & same & 64 $\to$ 64 & ReLU & 64$\times$64$\times$64 & 36,928 \\
+5 & \texttt{conv5} & Conv2D & 3$\times$3 & 1 & same & 64 $\to$ 64 & ReLU & 64$\times$64$\times$64 & 36,928 \\
+6 & \texttt{conv6} & Conv2D & 3$\times$3 & 1 & same & 64 $\to$ 64 & ReLU & 64$\times$64$\times$64 & 36,928 \\
+7 & \texttt{conv7} & Conv2D & 3$\times$3 & 1 & same & 64 $\to$ 32 & ReLU & 64$\times$64$\times$32 & 18,464 \\
+8 & \texttt{recon\_\allowbreak{}conv} & Conv2D & 3$\times$3 & 1 & same & 32 $\to$ 16 & linear (none) & 64$\times$64$\times$16 & 4,624 \\
+9 & \texttt{pixel\_\allowbreak{}shuffle} & PixelShuffle & 4$\times$4 blocks & -- & -- & 16 $\to$ 1 & -- & 256$\times$256$\times$1 & 0 \\
+\midrule
+\multicolumn{9}{r}{Total trainable parameters} & 209,392 \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\par\smallskip\begin{minipage}{0.95\linewidth}\footnotesize All convolutions use same (zero) padding and no cropping.\end{minipage}
+\end{table}
+
+\begin{table}[!htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\caption{Net2 (best: \texttt{Net2\_\allowbreak{}B}) at $s=4$, input 64$\times$64$\times$1.}
+\label{tab:s4net2arch}
+\begin{adjustbox}{max width=\linewidth}
+\begin{tabular}{rlllcllllr}
+\toprule
+\# & Layer & Type & Kernel & Stride & Padding & Channels (in $\to$ out) & Activation & Output ($H\times W\times C$) & Params \\
+\midrule
+0 & \texttt{lr} & Input & -- & -- & -- & 1 & -- & 64$\times$64$\times$1 & 0 \\
+1 & \texttt{enc1\_\allowbreak{}conv1} & Conv2D & 5$\times$5 & 1 & same & 1 $\to$ 64 & ReLU & 64$\times$64$\times$64 & 1,664 \\
+2 & \texttt{enc1\_\allowbreak{}conv2} & Conv2D & 3$\times$3 & 1 & same & 64 $\to$ 64 & ReLU & 64$\times$64$\times$64 & 36,928 \\
+3 & \texttt{pool1} & MaxPool & 2$\times$2 & 2 & valid & 64 $\to$ 64 & -- & 32$\times$32$\times$64 & 0 \\
+4 & \texttt{enc2\_\allowbreak{}conv1} & Conv2D & 3$\times$3 & 1 & same & 64 $\to$ 128 & ReLU & 32$\times$32$\times$128 & 73,856 \\
+5 & \texttt{enc2\_\allowbreak{}conv2} & Conv2D & 3$\times$3 & 1 & same & 128 $\to$ 128 & ReLU & 32$\times$32$\times$128 & 147,584 \\
+6 & \texttt{pool2} & MaxPool & 2$\times$2 & 2 & valid & 128 $\to$ 128 & -- & 16$\times$16$\times$128 & 0 \\
+7 & \texttt{bott\_\allowbreak{}conv1} & Conv2D & 3$\times$3 & 1 & same & 128 $\to$ 256 & ReLU & 16$\times$16$\times$256 & 295,168 \\
+8 & \texttt{bott\_\allowbreak{}conv2} & Conv2D & 3$\times$3 & 1 & same & 256 $\to$ 256 & ReLU & 16$\times$16$\times$256 & 590,080 \\
+9 & \texttt{up2} & TransposedConv2D & 3$\times$3 & 2 & same & 256 $\to$ 128 & ReLU & 32$\times$32$\times$128 & 295,040 \\
+10 & \texttt{skip2} & Concat (skip) & -- & -- & -- & 128 + 128 $\to$ 256 & -- & 32$\times$32$\times$256 & 0 \\
+11 & \texttt{dec2\_\allowbreak{}conv1} & Conv2D & 3$\times$3 & 1 & same & 256 $\to$ 128 & ReLU & 32$\times$32$\times$128 & 295,040 \\
+12 & \texttt{dec2\_\allowbreak{}conv2} & Conv2D & 3$\times$3 & 1 & same & 128 $\to$ 128 & ReLU & 32$\times$32$\times$128 & 147,584 \\
+13 & \texttt{up1} & TransposedConv2D & 3$\times$3 & 2 & same & 128 $\to$ 64 & ReLU & 64$\times$64$\times$64 & 73,792 \\
+14 & \texttt{skip1} & Concat (skip) & -- & -- & -- & 64 + 64 $\to$ 128 & -- & 64$\times$64$\times$128 & 0 \\
+15 & \texttt{dec1\_\allowbreak{}conv1} & Conv2D & 3$\times$3 & 1 & same & 128 $\to$ 64 & ReLU & 64$\times$64$\times$64 & 73,792 \\
+16 & \texttt{dec1\_\allowbreak{}conv2} & Conv2D & 3$\times$3 & 1 & same & 64 $\to$ 64 & ReLU & 64$\times$64$\times$64 & 36,928 \\
+17 & \texttt{recon\_\allowbreak{}conv} & Conv2D & 3$\times$3 & 1 & same & 64 $\to$ 16 & linear (none) & 64$\times$64$\times$16 & 9,232 \\
+18 & \texttt{pixel\_\allowbreak{}shuffle} & PixelShuffle & 4$\times$4 blocks & -- & -- & 16 $\to$ 1 & -- & 256$\times$256$\times$1 & 0 \\
+19 & \texttt{bicubic} & Bicubic up (fixed) & 5$\times$5 $\times$4 & -- & -- & 1 $\to$ 1 & -- & 256$\times$256$\times$1 & 0 \\
+20 & \texttt{global\_\allowbreak{}residual} & Add (residual) & -- & -- & -- & 1 + 1 $\to$ 1 & -- & 256$\times$256$\times$1 & 0 \\
+\midrule
+\multicolumn{9}{r}{Total trainable parameters} & 2,076,688 \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\par\smallskip\begin{minipage}{0.95\linewidth}\footnotesize All convolutions use same (zero) padding and no cropping. Stride-2 transposed convolutions with same padding give exactly $2\times$ the input size. Max pooling uses $2\times2$ windows, stride 2, no padding. Skips: \texttt{skip2} concatenates \texttt{up2} with \texttt{enc2\_\allowbreak{}conv2}, \texttt{skip1} concatenates \texttt{up1} with \texttt{enc1\_\allowbreak{}conv2}. \texttt{bicubic} takes the network input \texttt{lr} and has no trainable weights. \texttt{global\_\allowbreak{}residual} adds \texttt{pixel\_\allowbreak{}shuffle} and \texttt{bicubic} to form the output.\end{minipage}
+\end{table}
+
+\subsection{Net1 training settings}
+
+Table~\ref{tab:s4net1set} lists the three Net1 training
+settings. We varied the number of epochs, the mini-batch size and the learning
+rate together. The selected run is \texttt{Net1\_\allowbreak{}B} (15 epochs, batch 32,
+learning rate $5\times10^{-4}$), with a maximum validation PSNR of
+24.7263~dB at epoch 11.
+
+\begin{table}[!htbp]
+\centering
+\small
+\caption{Net1 training settings at $s=4$ (Adam, MSE loss, seed 468). Selected run in bold.}
+\label{tab:s4net1set}
+\begin{adjustbox}{max width=\linewidth}
+\begin{tabular}{lccccccc}
+\toprule
+Experiment & Epochs & Batch & Learning rate & Max val PSNR (dB) & Epoch of max & Final-epoch val PSNR (dB) & Train time (min) \\
+\midrule
+\texttt{Net1\_\allowbreak{}A} & 10 & 64 & 0.001 & 24.6090 & 10 & 24.6090 & 2.5 \\
+\textbf{\texttt{Net1\_\allowbreak{}B} (selected)} & \textbf{15} & \textbf{32} & \textbf{0.0005} & \textbf{24.7263} & \textbf{11} & \textbf{24.4682} & \textbf{3.7} \\
+\texttt{Net1\_\allowbreak{}C} & 15 & 64 & 0.0003 & 24.4295 & 15 & 24.4295 & 3.6 \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\par\smallskip\footnotesize Train time includes the full evaluation of all 9{,}600 training and 200 validation images after every epoch.
+\end{table}
+
+\subsection{Net2 training settings}
+
+Table~\ref{tab:s4net2set} lists the three Net2 training
+settings. The selected run is \texttt{Net2\_\allowbreak{}B} (15 epochs, batch 32,
+learning rate $5\times10^{-4}$), with a maximum validation PSNR of
+25.0535~dB at epoch 15.
+
+\begin{table}[!htbp]
+\centering
+\small
+\caption{Net2 training settings at $s=4$ (Adam, MSE loss, seed 468). Selected run in bold.}
+\label{tab:s4net2set}
+\begin{adjustbox}{max width=\linewidth}
+\begin{tabular}{lccccccc}
+\toprule
+Experiment & Epochs & Batch & Learning rate & Max val PSNR (dB) & Epoch of max & Final-epoch val PSNR (dB) & Train time (min) \\
+\midrule
+\texttt{Net2\_\allowbreak{}A} & 10 & 64 & 0.001 & 24.9371 & 10 & 24.9371 & 3.9 \\
+\textbf{\texttt{Net2\_\allowbreak{}B} (selected)} & \textbf{15} & \textbf{32} & \textbf{0.0005} & \textbf{25.0535} & \textbf{15} & \textbf{25.0535} & \textbf{5.9} \\
+\texttt{Net2\_\allowbreak{}C} & 20 & 64 & 0.0005 & 25.0138 & 20 & 25.0138 & 7.9 \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\par\smallskip\footnotesize Train time includes the full evaluation of all 9{,}600 training and 200 validation images after every epoch.
+\end{table}
+
+\subsection{Net1 training/validation PSNR plot}
+
+Figure~\ref{fig:s4net1curve} shows the training and
+validation PSNR of \texttt{Net1\_\allowbreak{}B} for every epoch. Validation PSNR climbs
+steadily to its maximum at epoch 11 (24.7263~dB), then drops sharply at epoch
+13 (to 22.97~dB) before partly recovering. Training PSNR shows the same dip,
+so this is an optimization spike, not overfitting. The run ends at
+24.4682~dB, which is why the maximum-PSNR checkpoint is kept instead of the
+final one.
+
+\begin{figure}[!htbp]
+\centering
+\begin{subfigure}{0.49\linewidth}
+\includegraphics[width=\linewidth]{figs/s4_Net1_B_psnr.png}
+\caption{Mean PSNR (dB)}
+\end{subfigure}
+\hfill
+\begin{subfigure}{0.49\linewidth}
+\includegraphics[width=\linewidth]{figs/s4_Net1_B_mse.png}
+\caption{Mean MSE}
+\end{subfigure}
+\caption{Best Net1 experiment at $s=4$ (\texttt{Net1\_\allowbreak{}B}): training and validation mean per-image PSNR (left) and MSE (right) versus epoch. The red star and dashed line mark the epoch of maximum validation PSNR, epoch 11 (24.7263 dB).}
+\label{fig:s4net1curve}
+\end{figure}
+
+\subsection{Net2 training/validation PSNR plot}
+
+Figure~\ref{fig:s4net2curve} shows \texttt{Net2\_\allowbreak{}B}. Both
+curves rise almost monotonically, with no spikes, and the maximum is in the
+last epoch (epoch 15, 25.0535~dB). Net2 already reaches 24.37~dB after one
+epoch, close to the Baseline's final 24.41~dB, because its bicubic residual
+gives it a good starting point. The validation curve is still rising slowly at
+epoch 15.
+
+\begin{figure}[!htbp]
+\centering
+\begin{subfigure}{0.49\linewidth}
+\includegraphics[width=\linewidth]{figs/s4_Net2_B_psnr.png}
+\caption{Mean PSNR (dB)}
+\end{subfigure}
+\hfill
+\begin{subfigure}{0.49\linewidth}
+\includegraphics[width=\linewidth]{figs/s4_Net2_B_mse.png}
+\caption{Mean MSE}
+\end{subfigure}
+\caption{Best Net2 experiment at $s=4$ (\texttt{Net2\_\allowbreak{}B}): training and validation mean per-image PSNR (left) and MSE (right) versus epoch. The red star and dashed line mark the epoch of maximum validation PSNR, epoch 15 (25.0535 dB).}
+\label{fig:s4net2curve}
+\end{figure}
+
+\subsection{Selection rationale}
+
+\begin{table}[!htbp]
+\centering
+\small
+\caption{Complexity and training effort of the selected models at $s=4$. MACs are multiply-accumulates per output image. Time per epoch includes full train/val evaluation on the RTX 4060 Laptop GPU.}
+\label{tab:s4complex}
+\begin{adjustbox}{max width=\linewidth}
+\begin{tabular}{lrrrcrrr}
+\toprule
+Model & Params & GMAC/img & s/epoch & Epoch of max & Run time (min) & Max val PSNR (dB) & Gain (dB) \\
+\midrule
+Bicubic (reference, untrained) & 0 & -- & -- & -- & -- & 23.8627 & -- \\
+Baseline (\texttt{Baseline\_\allowbreak{}ref}) & 61,680 & 0.252 & 7.1 & 10 of 10 & 1.2 & 24.4081 & -- \\
+Net1 (\texttt{Net1\_\allowbreak{}B}) & 209,392 & 0.856 & 14.6 & 11 of 15 & 3.7 & 24.7263 & +0.3182 \\
+Net2 (\texttt{Net2\_\allowbreak{}B}) & 2,076,688 & 1.707 & 23.3 & 15 of 15 & 5.9 & 25.0535 & +0.3272 \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\par\smallskip\footnotesize Gain is relative to the row above (Net1 vs Baseline, Net2 vs Net1).
+\end{table}
+
+\paragraph{Net1 (deeper plain CNN).} Net1 keeps the
+Baseline's structure (a $5\times5$ feature extractor, $3\times3$ convolutions
+at LR resolution, a linear reconstruction layer and pixel shuffle), but uses
+five $64$-channel $3\times3$ Conv+ReLU layers instead of one. This grows the
+receptive field on the LR grid from $11\times11$ to $19\times19$ pixels and
+adds non-linear depth, so each output block sees more context. Its cost is
+still small: 209{,}392 parameters and 0.856~GMAC per image, both about
+$3.4\times$ the Baseline.
+
+\paragraph{Net2 (encoder-decoder).} Net2 follows the assignment's suggestion
+of a symmetric encoder-decoder with matched downsampling and upsampling. Two
+$2\times2$ max-pooling stages go down to a 256-channel bottleneck at
+$16\times16$. Two stride-2 transposed convolutions return to the
+$64\times64$ LR grid, and concatenation skips at each level put back the
+fine spatial detail lost by pooling. The pooling path gives a receptive field
+that covers most of the LR input, so large structures and edges are
+reconstructed with global context. In addition, Net2's output is the sum of
+the learned reconstruction and a fixed (non-trainable) bicubic upsampling of
+the input. The network therefore only has to learn the missing
+high-frequency correction. This global residual is the main reason Net2
+trains smoothly and is much less sensitive to the training settings.
+
+\paragraph{Training settings and effort.} For Net1, the reference learning
+rate $10^{-3}$ (\texttt{Net1\_\allowbreak{}A}) gave unstable validation curves, with drops
+of about 0.5~dB at epochs 6 and 8. The low rate $3\times10^{-4}$
+(\texttt{Net1\_\allowbreak{}C}) converged slowly and was still at 24.43~dB after 15
+epochs. The middle setting (\texttt{Net1\_\allowbreak{}B}: batch 32, $5\times10^{-4}$)
+was best, needing 11 epochs to reach its maximum. Net2 was robust: all three
+settings ended within 0.12~dB of each other. \texttt{Net2\_\allowbreak{}B} (batch 32,
+$5\times10^{-4}$) beat \texttt{Net2\_\allowbreak{}C} (batch 64, same rate, 20 epochs),
+so the extra updates from a smaller batch helped more than extra epochs. Net2
+needed all 15 epochs and was still improving, so a longer run would likely add
+a few hundredths of a dB.
+
+\paragraph{Is the extra complexity worth it?} Table~\ref{tab:s4complex}
+compares the selected models. Net1 gains +0.3182~dB over the Baseline for
+$3.4\times$ the parameters and MACs, at about twice the time per epoch. Net2
+gains another +0.3272~dB over Net1 (+0.6454~dB over the Baseline and
++1.19~dB over bicubic). That costs $9.9\times$ Net1's parameters (2.08~M,
+about 8~MB of float32 weights) and $2.0\times$ its MACs (1.707~GMAC per
+image), and the selected run took 5.9~min instead of 3.7~min. The gain is
+consistent: Net2 beats Net1 on all six example images
+(Table~\ref{tab:s4examples}). The train/validation gap at the best epoch is
+1.0 to 1.1~dB for all three models (Baseline 25.45/24.41, Net1 25.76/24.73,
+Net2 26.18/25.05), so the extra capacity is not overfitting. We think both
+steps are justified, because the absolute cost is still small (seconds per
+epoch on a laptop GPU and under 10~MB of weights) and the PSNR gains are
+reliable. The returns are clearly diminishing, though. Roughly doubling the
+compute from Net1 to Net2 bought about the same 0.3~dB as the first
+$3.4\times$ step from the Baseline to Net1.
+
+\subsection{Visual super-resolution comparison}
+
+Figure~\ref{fig:s4fourcol} shows the six fixed validation
+examples in the required four-column layout, and
+Table~\ref{tab:s4examples} gives their per-image PSNR.
+
+\begin{table}[!htbp]
+\centering
+\small
+\caption{Per-image PSNR (dB) of the six fixed validation examples at $s=4$ (values shown in Figure \ref{fig:s4fourcol}).}
+\label{tab:s4examples}
+\begin{adjustbox}{max width=\linewidth}
+\begin{tabular}{lcccccc}
+\toprule
+Validation index & 0 & 17 & 41 & 78 & 120 & 199 \\
+\midrule
+Net1 & 30.16 & 24.43 & 25.79 & 22.06 & 22.39 & 20.67 \\
+Net2 & 30.95 & 24.57 & 25.99 & 22.12 & 22.54 & 20.76 \\
+Net2 $-$ Net1 & +0.79 & +0.14 & +0.20 & +0.06 & +0.15 & +0.09 \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table}
+
+\paragraph{Sharpness and recovered structure.} Both networks
+remove the blocky pixelation of the $64\times64$ input and restore clean,
+continuous object boundaries: the polar bear's outline and legs (val 0), the
+elephant tusks, trunks and legs (val 17), the edge and fin of the flounder
+(val 41), the kilt, boots and sidewalk edge (val 120), and the barn roof line
+(val 199). At $s=4$ there is enough information to recover mid-scale texture.
+The ring-shaped spots on the flounder are clearly rebuilt by both networks,
+and the vertical ribs of the cactus behind the owl (val 78) are sharp.
+
+\paragraph{Net1 versus Net2.} At full size the two outputs look similar,
+which matches the small PSNR differences. Up close, Net2 gives slightly
+straighter and crisper edges (bear legs, barn roof, flounder edge) and
+cleaner flat regions (water around the bear, sky, the skirt). Net2's
+largest gain is on val 0 (+0.79~dB), an image dominated by smooth areas and
+a few strong edges. That is where the bicubic residual helps most, because
+the network only needs to sharpen the edges and does not have to rebuild the
+smooth background.
+
+\paragraph{Missing details and artifacts.} Neither network invents fine,
+random texture: owl feathers, grass, hay and the bushes behind the kilt
+become smooth or mottled patches, as expected for an MSE-trained model (it
+predicts the average of all plausible details). Both outputs show some
+blocky, mottled texture in foliage (val 120). This comes partly from the
+$8\times8$ JPEG block structure of the original BSDS500 photographs, which
+is also in the LR input and which the networks partly preserve. We saw no
+ringing halos or pixel-shuffle checkerboard patterns strong enough to be
+visible at normal viewing size.
+
+\begin{figure}[p]
+\centering
+\includegraphics[height=0.86\textheight]{figs/s4_four_column_comparison.png}
+\caption{Six fixed validation examples at $s=4$ (indices 0, 17, 41, 78, 120, 199). Columns: original HR target, LR input (shown enlarged), Net1 reconstruction (\texttt{Net1\_\allowbreak{}B}), Net2 reconstruction (\texttt{Net2\_\allowbreak{}B}). Titles give each image's PSNR from the raw output. Outputs are clipped to $[0,1]$ for display only.}
+\label{fig:s4fourcol}
+\end{figure}
+
+\subsection{Final PSNR comparison}
+
+\begin{table}[!htbp]
+\centering
+\small
+\caption{Final three-network comparison at $s=4$ on the 200 validation images (mean per-image PSNR).}
+\label{tab:s4final}
+\begin{adjustbox}{max width=\linewidth}
+\begin{tabular}{llrccc}
+\toprule
+Model & Selected experiment & Params & Max val PSNR (dB) & Best epoch & Final-epoch val PSNR (dB) \\
+\midrule
+Baseline & \texttt{Baseline\_\allowbreak{}ref} & 61,680 & 24.4081 & 10 & 24.4081 \\
+Net1 & \texttt{Net1\_\allowbreak{}B} & 209,392 & 24.7263 & 11 & 24.4682 \\
+Net2 & \texttt{Net2\_\allowbreak{}B} & 2,076,688 & 25.0535 & 15 & 25.0535 \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table}
+\noindent Baseline final-epoch validation PSNR (epoch 10): \textbf{24.4081 dB}. Baseline maximum: \textbf{24.4081 dB} at epoch 10.
+\begin{itemize}
+\item $\mathrm{PSNR(Net1)} = 24.7263 > 24.4081 = \mathrm{PSNR(Baseline)}$: \textbf{Yes} (+0.3182 dB).
+\item $\mathrm{PSNR(Net2)} = 25.0535 > 24.7263 = \mathrm{PSNR(Net1)}$: \textbf{Yes} (+0.3272 dB).
+\end{itemize}
+
+Both required inequalities hold at $s=4$, so the ranking
+$\mathrm{PSNR(Net2)} > \mathrm{PSNR(Net1)} > \mathrm{PSNR(Baseline)}$ is
+satisfied. The selected best checkpoints are
+\texttt{s4\_\allowbreak{}Baseline\_\allowbreak{}Baseline\_\allowbreak{}ref\_\allowbreak{}best.keras},
+\texttt{s4\_\allowbreak{}Net1\_\allowbreak{}Net1\_\allowbreak{}B\_\allowbreak{}best.keras} and
+\texttt{s4\_\allowbreak{}Net2\_\allowbreak{}Net2\_\allowbreak{}B\_\allowbreak{}best.keras}. Reloading them with
+\texttt{scripts/evaluate.py} reproduces these validation PSNRs.
+
+\clearpage
+
+\section{Scale $s=8$ (bonus, LR $32\times32\to$ HR $256\times256$)}\label{sec:s8}
+
+All results in this section are for the bonus factor $s=8$.
+The Baseline, Net1 and Net2 were trained again from scratch at this scale
+(nothing was reused from $s=4$) and saved as their own checkpoints
+(\texttt{results/s8/best\_\allowbreak{}models/}). The same experiment IDs and training
+settings as at $s=4$ were used.
+
+\subsection{Network architecture tables}
+
+Tables~\ref{tab:s8net1arch} and~\ref{tab:s8net2arch} list the
+best Net1 and Net2 models at $s=8$. The layer types and channel widths are
+the same as at $s=4$. Only two things change: every layer now runs on a
+$32\times32$ LR grid (the Net2 bottleneck is $8\times8$), and the
+reconstruction convolution outputs $s^2=64$ channels for an $8\times8$ pixel
+shuffle. That is why the parameter counts are slightly higher than at $s=4$
+while the compute is about $3.3$ to $3.7\times$ lower.
+
+\begin{table}[!htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\caption{Net1 (best: \texttt{Net1\_\allowbreak{}B}) at $s=8$, input 32$\times$32$\times$1.}
+\label{tab:s8net1arch}
+\begin{adjustbox}{max width=\linewidth}
+\begin{tabular}{rlllcllllr}
+\toprule
+\# & Layer & Type & Kernel & Stride & Padding & Channels (in $\to$ out) & Activation & Output ($H\times W\times C$) & Params \\
+\midrule
+0 & \texttt{lr} & Input & -- & -- & -- & 1 & -- & 32$\times$32$\times$1 & 0 \\
+1 & \texttt{conv1} & Conv2D & 5$\times$5 & 1 & same & 1 $\to$ 64 & ReLU & 32$\times$32$\times$64 & 1,664 \\
+2 & \texttt{conv2} & Conv2D & 3$\times$3 & 1 & same & 64 $\to$ 64 & ReLU & 32$\times$32$\times$64 & 36,928 \\
+3 & \texttt{conv3} & Conv2D & 3$\times$3 & 1 & same & 64 $\to$ 64 & ReLU & 32$\times$32$\times$64 & 36,928 \\
+4 & \texttt{conv4} & Conv2D & 3$\times$3 & 1 & same & 64 $\to$ 64 & ReLU & 32$\times$32$\times$64 & 36,928 \\
+5 & \texttt{conv5} & Conv2D & 3$\times$3 & 1 & same & 64 $\to$ 64 & ReLU & 32$\times$32$\times$64 & 36,928 \\
+6 & \texttt{conv6} & Conv2D & 3$\times$3 & 1 & same & 64 $\to$ 64 & ReLU & 32$\times$32$\times$64 & 36,928 \\
+7 & \texttt{conv7} & Conv2D & 3$\times$3 & 1 & same & 64 $\to$ 32 & ReLU & 32$\times$32$\times$32 & 18,464 \\
+8 & \texttt{recon\_\allowbreak{}conv} & Conv2D & 3$\times$3 & 1 & same & 32 $\to$ 64 & linear (none) & 32$\times$32$\times$64 & 18,496 \\
+9 & \texttt{pixel\_\allowbreak{}shuffle} & PixelShuffle & 8$\times$8 blocks & -- & -- & 64 $\to$ 1 & -- & 256$\times$256$\times$1 & 0 \\
+\midrule
+\multicolumn{9}{r}{Total trainable parameters} & 223,264 \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\par\smallskip\begin{minipage}{0.95\linewidth}\footnotesize All convolutions use same (zero) padding and no cropping.\end{minipage}
+\end{table}
+
+\begin{table}[!htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\caption{Net2 (best: \texttt{Net2\_\allowbreak{}B}) at $s=8$, input 32$\times$32$\times$1.}
+\label{tab:s8net2arch}
+\begin{adjustbox}{max width=\linewidth}
+\begin{tabular}{rlllcllllr}
+\toprule
+\# & Layer & Type & Kernel & Stride & Padding & Channels (in $\to$ out) & Activation & Output ($H\times W\times C$) & Params \\
+\midrule
+0 & \texttt{lr} & Input & -- & -- & -- & 1 & -- & 32$\times$32$\times$1 & 0 \\
+1 & \texttt{enc1\_\allowbreak{}conv1} & Conv2D & 5$\times$5 & 1 & same & 1 $\to$ 64 & ReLU & 32$\times$32$\times$64 & 1,664 \\
+2 & \texttt{enc1\_\allowbreak{}conv2} & Conv2D & 3$\times$3 & 1 & same & 64 $\to$ 64 & ReLU & 32$\times$32$\times$64 & 36,928 \\
+3 & \texttt{pool1} & MaxPool & 2$\times$2 & 2 & valid & 64 $\to$ 64 & -- & 16$\times$16$\times$64 & 0 \\
+4 & \texttt{enc2\_\allowbreak{}conv1} & Conv2D & 3$\times$3 & 1 & same & 64 $\to$ 128 & ReLU & 16$\times$16$\times$128 & 73,856 \\
+5 & \texttt{enc2\_\allowbreak{}conv2} & Conv2D & 3$\times$3 & 1 & same & 128 $\to$ 128 & ReLU & 16$\times$16$\times$128 & 147,584 \\
+6 & \texttt{pool2} & MaxPool & 2$\times$2 & 2 & valid & 128 $\to$ 128 & -- & 8$\times$8$\times$128 & 0 \\
+7 & \texttt{bott\_\allowbreak{}conv1} & Conv2D & 3$\times$3 & 1 & same & 128 $\to$ 256 & ReLU & 8$\times$8$\times$256 & 295,168 \\
+8 & \texttt{bott\_\allowbreak{}conv2} & Conv2D & 3$\times$3 & 1 & same & 256 $\to$ 256 & ReLU & 8$\times$8$\times$256 & 590,080 \\
+9 & \texttt{up2} & TransposedConv2D & 3$\times$3 & 2 & same & 256 $\to$ 128 & ReLU & 16$\times$16$\times$128 & 295,040 \\
+10 & \texttt{skip2} & Concat (skip) & -- & -- & -- & 128 + 128 $\to$ 256 & -- & 16$\times$16$\times$256 & 0 \\
+11 & \texttt{dec2\_\allowbreak{}conv1} & Conv2D & 3$\times$3 & 1 & same & 256 $\to$ 128 & ReLU & 16$\times$16$\times$128 & 295,040 \\
+12 & \texttt{dec2\_\allowbreak{}conv2} & Conv2D & 3$\times$3 & 1 & same & 128 $\to$ 128 & ReLU & 16$\times$16$\times$128 & 147,584 \\
+13 & \texttt{up1} & TransposedConv2D & 3$\times$3 & 2 & same & 128 $\to$ 64 & ReLU & 32$\times$32$\times$64 & 73,792 \\
+14 & \texttt{skip1} & Concat (skip) & -- & -- & -- & 64 + 64 $\to$ 128 & -- & 32$\times$32$\times$128 & 0 \\
+15 & \texttt{dec1\_\allowbreak{}conv1} & Conv2D & 3$\times$3 & 1 & same & 128 $\to$ 64 & ReLU & 32$\times$32$\times$64 & 73,792 \\
+16 & \texttt{dec1\_\allowbreak{}conv2} & Conv2D & 3$\times$3 & 1 & same & 64 $\to$ 64 & ReLU & 32$\times$32$\times$64 & 36,928 \\
+17 & \texttt{recon\_\allowbreak{}conv} & Conv2D & 3$\times$3 & 1 & same & 64 $\to$ 64 & linear (none) & 32$\times$32$\times$64 & 36,928 \\
+18 & \texttt{pixel\_\allowbreak{}shuffle} & PixelShuffle & 8$\times$8 blocks & -- & -- & 64 $\to$ 1 & -- & 256$\times$256$\times$1 & 0 \\
+19 & \texttt{bicubic} & Bicubic up (fixed) & 5$\times$5 $\times$8 & -- & -- & 1 $\to$ 1 & -- & 256$\times$256$\times$1 & 0 \\
+20 & \texttt{global\_\allowbreak{}residual} & Add (residual) & -- & -- & -- & 1 + 1 $\to$ 1 & -- & 256$\times$256$\times$1 & 0 \\
+\midrule
+\multicolumn{9}{r}{Total trainable parameters} & 2,104,384 \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\par\smallskip\begin{minipage}{0.95\linewidth}\footnotesize All convolutions use same (zero) padding and no cropping. Stride-2 transposed convolutions with same padding give exactly $2\times$ the input size. Max pooling uses $2\times2$ windows, stride 2, no padding. Skips: \texttt{skip2} concatenates \texttt{up2} with \texttt{enc2\_\allowbreak{}conv2}, \texttt{skip1} concatenates \texttt{up1} with \texttt{enc1\_\allowbreak{}conv2}. \texttt{bicubic} takes the network input \texttt{lr} and has no trainable weights. \texttt{global\_\allowbreak{}residual} adds \texttt{pixel\_\allowbreak{}shuffle} and \texttt{bicubic} to form the output.\end{minipage}
+\end{table}
+
+\subsection{Net1 training settings}
+
+Table~\ref{tab:s8net1set} lists the three Net1 training
+settings at $s=8$. The selected run is \texttt{Net1\_\allowbreak{}B} (15 epochs, batch
+32, learning rate $5\times10^{-4}$), with a maximum validation PSNR of
+22.0401~dB at epoch 14.
+
+\begin{table}[!htbp]
+\centering
+\small
+\caption{Net1 training settings at $s=8$ (Adam, MSE loss, seed 468). Selected run in bold.}
+\label{tab:s8net1set}
+\begin{adjustbox}{max width=\linewidth}
+\begin{tabular}{lccccccc}
+\toprule
+Experiment & Epochs & Batch & Learning rate & Max val PSNR (dB) & Epoch of max & Final-epoch val PSNR (dB) & Train time (min) \\
+\midrule
+\texttt{Net1\_\allowbreak{}A} & 10 & 64 & 0.001 & 21.8629 & 10 & 21.8629 & 1.0 \\
+\textbf{\texttt{Net1\_\allowbreak{}B} (selected)} & \textbf{15} & \textbf{32} & \textbf{0.0005} & \textbf{22.0401} & \textbf{14} & \textbf{21.7173} & \textbf{1.5} \\
+\texttt{Net1\_\allowbreak{}C} & 15 & 64 & 0.0003 & 21.8865 & 14 & 21.8023 & 1.5 \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\par\smallskip\footnotesize Train time includes the full evaluation of all 9{,}600 training and 200 validation images after every epoch.
+\end{table}
+
+\subsection{Net2 training settings}
+
+Table~\ref{tab:s8net2set} lists the three Net2 training
+settings at $s=8$. The selected run is \texttt{Net2\_\allowbreak{}B} (15 epochs, batch
+32, learning rate $5\times10^{-4}$), with a maximum validation PSNR of
+22.2596~dB at epoch 15.
+
+\begin{table}[!htbp]
+\centering
+\small
+\caption{Net2 training settings at $s=8$ (Adam, MSE loss, seed 468). Selected run in bold.}
+\label{tab:s8net2set}
+\begin{adjustbox}{max width=\linewidth}
+\begin{tabular}{lccccccc}
+\toprule
+Experiment & Epochs & Batch & Learning rate & Max val PSNR (dB) & Epoch of max & Final-epoch val PSNR (dB) & Train time (min) \\
+\midrule
+\texttt{Net2\_\allowbreak{}A} & 10 & 64 & 0.001 & 22.2350 & 10 & 22.2350 & 1.4 \\
+\textbf{\texttt{Net2\_\allowbreak{}B} (selected)} & \textbf{15} & \textbf{32} & \textbf{0.0005} & \textbf{22.2596} & \textbf{15} & \textbf{22.2596} & \textbf{2.3} \\
+\texttt{Net2\_\allowbreak{}C} & 20 & 64 & 0.0005 & 22.2374 & 17 & 22.2321 & 2.7 \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\par\smallskip\footnotesize Train time includes the full evaluation of all 9{,}600 training and 200 validation images after every epoch.
+\end{table}
+
+\subsection{Net1 training/validation PSNR plot}
+
+Figure~\ref{fig:s8net1curve} shows \texttt{Net1\_\allowbreak{}B} at
+$s=8$. Validation PSNR rises quickly over the first two epochs and then
+creeps up with small oscillations. It peaks at epoch 14 (22.0401~dB) and
+drops to 21.7173~dB at epoch 15, again showing why the best checkpoint
+instead of the final one is kept.
+
+\begin{figure}[!htbp]
+\centering
+\begin{subfigure}{0.49\linewidth}
+\includegraphics[width=\linewidth]{figs/s8_Net1_B_psnr.png}
+\caption{Mean PSNR (dB)}
+\end{subfigure}
+\hfill
+\begin{subfigure}{0.49\linewidth}
+\includegraphics[width=\linewidth]{figs/s8_Net1_B_mse.png}
+\caption{Mean MSE}
+\end{subfigure}
+\caption{Best Net1 experiment at $s=8$ (\texttt{Net1\_\allowbreak{}B}): training and validation mean per-image PSNR (left) and MSE (right) versus epoch. The red star and dashed line mark the epoch of maximum validation PSNR, epoch 14 (22.0401 dB).}
+\label{fig:s8net1curve}
+\end{figure}
+
+\subsection{Net2 training/validation PSNR plot}
+
+Figure~\ref{fig:s8net2curve} shows \texttt{Net2\_\allowbreak{}B} at
+$s=8$. As at $s=4$, both curves increase smoothly and the maximum is in the
+last epoch (epoch 15, 22.2596~dB). Net2 is already at 21.86~dB after one
+epoch, which equals the Baseline's best value.
+
+\begin{figure}[!htbp]
+\centering
+\begin{subfigure}{0.49\linewidth}
+\includegraphics[width=\linewidth]{figs/s8_Net2_B_psnr.png}
+\caption{Mean PSNR (dB)}
+\end{subfigure}
+\hfill
+\begin{subfigure}{0.49\linewidth}
+\includegraphics[width=\linewidth]{figs/s8_Net2_B_mse.png}
+\caption{Mean MSE}
+\end{subfigure}
+\caption{Best Net2 experiment at $s=8$ (\texttt{Net2\_\allowbreak{}B}): training and validation mean per-image PSNR (left) and MSE (right) versus epoch. The red star and dashed line mark the epoch of maximum validation PSNR, epoch 15 (22.2596 dB).}
+\label{fig:s8net2curve}
+\end{figure}
+
+\subsection{Selection rationale}
+
+\begin{table}[!htbp]
+\centering
+\small
+\caption{Complexity and training effort of the selected models at $s=8$. MACs are multiply-accumulates per output image. Time per epoch includes full train/val evaluation on the RTX 4060 Laptop GPU.}
+\label{tab:s8complex}
+\begin{adjustbox}{max width=\linewidth}
+\begin{tabular}{lrrrcrrr}
+\toprule
+Model & Params & GMAC/img & s/epoch & Epoch of max & Run time (min) & Max val PSNR (dB) & Gain (dB) \\
+\midrule
+Bicubic (reference, untrained) & 0 & -- & -- & -- & -- & 21.5137 & -- \\
+Baseline (\texttt{Baseline\_\allowbreak{}ref}) & 75,552 & 0.077 & 4.4 & 9 of 10 & 0.7 & 21.8600 & -- \\
+Net1 (\texttt{Net1\_\allowbreak{}B}) & 223,264 & 0.228 & 6.1 & 14 of 15 & 1.5 & 22.0401 & +0.1801 \\
+Net2 (\texttt{Net2\_\allowbreak{}B}) & 2,104,384 & 0.456 & 9.0 & 15 of 15 & 2.3 & 22.2596 & +0.2194 \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\par\smallskip\footnotesize Gain is relative to the row above (Net1 vs Baseline, Net2 vs Net1).
+\end{table}
+
+\paragraph{Why the same designs.} We kept the same two
+architectures at $s=8$ so the two scales can be compared directly. Net1
+widens the receptive field and adds depth at low cost. Net2 adds multi-scale
+context through the encoder-decoder and learns only a residual on top of
+bicubic upsampling. $s=8$ is a much harder, more ill-posed problem. Each LR
+pixel stands for an $8\times8$ block of 64 HR pixels, so far less detail can
+be recovered, and every method gains less over bicubic (21.5137~dB) than at
+$s=4$.
+
+\paragraph{Training settings and effort.} Net1 was again sensitive to the
+settings. With the reference rate $10^{-3}$ (\texttt{Net1\_\allowbreak{}A}) it barely
+beat the Baseline (21.8629 vs 21.8600~dB) and its curve oscillated.
+\texttt{Net1\_\allowbreak{}C} ($3\times10^{-4}$) reached 21.8865~dB with dips at epochs
+13 and 15. \texttt{Net1\_\allowbreak{}B} (batch 32, $5\times10^{-4}$) was clearly best,
+needing 14 epochs. Net2 was insensitive to the settings: all three runs
+landed between 22.2350 and 22.2596~dB (a spread of 0.025~dB) with smooth
+curves. \texttt{Net2\_\allowbreak{}B} was best in its last epoch and still rising
+slowly.
+
+\paragraph{Is the extra complexity worth it?} Table~\ref{tab:s8complex}
+compares the selected models. Net1 gains +0.1801~dB over the Baseline for
+$3.0\times$ the parameters and MACs. Net2 gains another +0.2195~dB over Net1
+(+0.3996~dB over the Baseline and +0.75~dB over bicubic) for $9.4\times$
+Net1's parameters and $2.0\times$ its MACs (0.456~GMAC per image). Training
+is cheap at this scale: the selected Net1 and Net2 runs took 1.5 and 2.3
+minutes. The absolute gains are smaller than at $s=4$, but Net2 again beats
+Net1 on all six examples (Table~\ref{tab:s8examples}). The train/validation
+gaps at the best epoch are similar for all three models (1.09, 1.10 and
+1.23~dB), so the larger model is not badly overfitting. As at $s=4$, we
+think the added complexity is justified: the cost in time and memory is
+small, and Net2 was also far more robust to the choice of hyperparameters,
+which matters as much as the raw PSNR gain. The returns per unit of compute
+are diminishing.
+
+\subsection{Visual super-resolution comparison}
+
+Figure~\ref{fig:s8fourcol} shows the six fixed validation
+examples at $s=8$, and Table~\ref{tab:s8examples} gives their per-image
+PSNR.
+
+\begin{table}[!htbp]
+\centering
+\small
+\caption{Per-image PSNR (dB) of the six fixed validation examples at $s=8$ (values shown in Figure \ref{fig:s8fourcol}).}
+\label{tab:s8examples}
+\begin{adjustbox}{max width=\linewidth}
+\begin{tabular}{lcccccc}
+\toprule
+Validation index & 0 & 17 & 41 & 78 & 120 & 199 \\
+\midrule
+Net1 & 27.12 & 22.56 & 23.91 & 20.11 & 20.55 & 19.62 \\
+Net2 & 27.28 & 22.64 & 24.10 & 20.19 & 20.71 & 19.71 \\
+Net2 $-$ Net1 & +0.16 & +0.08 & +0.19 & +0.08 & +0.16 & +0.09 \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table}
+
+\paragraph{Sharpness and recovered structure.} The
+$32\times32$ inputs are very coarse, and all reconstructions are much
+blurrier than at $s=4$. Both networks still turn the large blocky pixels
+into smooth, plausible shapes with continuous edges: the bear silhouette
+(val 0), the elephant bodies and legs (val 17), the outline of the flounder
+(val 41), the kilt and boots (val 120), and the barn roof and walls
+(val 199). The dark spot on the flounder and the bright wing edge are
+placed correctly.
+
+\paragraph{Net1 versus Net2.} Net2 produces slightly cleaner edges and
+smoother backgrounds. Net1 shows faint wavy streaks along strong vertical
+structures, most visible on the cactus ribs behind the owl (val 78), which
+Net2 renders more evenly. Net2's per-image gains are 0.08 to 0.19~dB, with
+the largest on the flounder (val 41).
+
+\paragraph{Missing details and artifacts.} At this scale the fine detail is
+simply gone. The flounder's ring pattern, which both networks rebuild at
+$s=4$, is lost at $s=8$ and becomes faint mottling. The owl's face and
+feathers, the hay and the grass are reduced to soft blobs. This is an
+information limit of the $8\times$ downsampled input, not a training
+failure, and an MSE-trained network correctly predicts a smooth average
+instead of inventing texture.
+
+\begin{figure}[p]
+\centering
+\includegraphics[height=0.86\textheight]{figs/s8_four_column_comparison.png}
+\caption{Six fixed validation examples at $s=8$ (indices 0, 17, 41, 78, 120, 199). Columns: original HR target, LR input (shown enlarged), Net1 reconstruction (\texttt{Net1\_\allowbreak{}B}), Net2 reconstruction (\texttt{Net2\_\allowbreak{}B}). Titles give each image's PSNR from the raw output. Outputs are clipped to $[0,1]$ for display only.}
+\label{fig:s8fourcol}
+\end{figure}
+
+\subsection{Final PSNR comparison}
+
+\begin{table}[!htbp]
+\centering
+\small
+\caption{Final three-network comparison at $s=8$ on the 200 validation images (mean per-image PSNR).}
+\label{tab:s8final}
+\begin{adjustbox}{max width=\linewidth}
+\begin{tabular}{llrccc}
+\toprule
+Model & Selected experiment & Params & Max val PSNR (dB) & Best epoch & Final-epoch val PSNR (dB) \\
+\midrule
+Baseline & \texttt{Baseline\_\allowbreak{}ref} & 75,552 & 21.8600 & 9 & 21.8449 \\
+Net1 & \texttt{Net1\_\allowbreak{}B} & 223,264 & 22.0401 & 14 & 21.7173 \\
+Net2 & \texttt{Net2\_\allowbreak{}B} & 2,104,384 & 22.2596 & 15 & 22.2596 \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table}
+\noindent Baseline final-epoch validation PSNR (epoch 10): \textbf{21.8449 dB}. Baseline maximum: \textbf{21.8600 dB} at epoch 9.
+\begin{itemize}
+\item $\mathrm{PSNR(Net1)} = 22.0401 > 21.8600 = \mathrm{PSNR(Baseline)}$: \textbf{Yes} (+0.1801 dB).
+\item $\mathrm{PSNR(Net2)} = 22.2596 > 22.0401 = \mathrm{PSNR(Net1)}$: \textbf{Yes} (+0.2194 dB).
+\end{itemize}
+
+Both required inequalities hold at $s=8$, so the ranking
+$\mathrm{PSNR(Net2)} > \mathrm{PSNR(Net1)} > \mathrm{PSNR(Baseline)}$ is
+also satisfied at the bonus scale. The selected best checkpoints are
+\texttt{s8\_\allowbreak{}Baseline\_\allowbreak{}Baseline\_\allowbreak{}ref\_\allowbreak{}best.keras},
+\texttt{s8\_\allowbreak{}Net1\_\allowbreak{}Net1\_\allowbreak{}B\_\allowbreak{}best.keras} and
+\texttt{s8\_\allowbreak{}Net2\_\allowbreak{}Net2\_\allowbreak{}B\_\allowbreak{}best.keras}. Reloading them with
+\texttt{scripts/evaluate.py} reproduces these validation PSNRs.
+
+\clearpage
+\section*{Summary across both scales}
+
+\begin{table}[H]
+\centering
+\small
+\caption{Selected models and maximum mean validation PSNR (dB) at both
+scales. Bicubic interpolation is shown for reference only.}
+\begin{tabular}{lcccc}
+\toprule
+ & \multicolumn{2}{c}{$s=4$ (required)} & \multicolumn{2}{c}{$s=8$ (bonus)} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+Model & Max val PSNR & Best epoch & Max val PSNR & Best epoch \\
+\midrule
+Bicubic (reference) & 23.8627 & -- & 21.5137 & -- \\
+Baseline (\texttt{Baseline\_\allowbreak{}ref}) & 24.4081 & 10 & 21.8600 & 9 \\
+Net1 (\texttt{Net1\_\allowbreak{}B}) & 24.7263 & 11 & 22.0401 & 14 \\
+Net2 (\texttt{Net2\_\allowbreak{}B}) & \textbf{25.0535} & 15 & \textbf{22.2596} & 15 \\
+\midrule
+Baseline final-epoch PSNR & 24.4081 & 10 & 21.8449 & 10 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+At both scales the required strict ranking
+$\mathrm{PSNR(Net2)} > \mathrm{PSNR(Net1)} > \mathrm{PSNR(Baseline)}$ holds
+on the validation set. The deeper plain CNN (Net1) gives a solid gain over
+the Baseline at a small cost. The encoder-decoder with a bicubic residual
+(Net2) gives a further gain, trains smoothly and is far less sensitive to
+the learning rate and batch size. Gains are larger at $s=4$ than at $s=8$,
+because much less high-frequency information survives $8\times$
+downsampling. All selected best checkpoints, the code to reload and
+evaluate them on new images, and the commands to reproduce every number in
+this report are described in the submission \texttt{README.md}.
+
+\end{document}

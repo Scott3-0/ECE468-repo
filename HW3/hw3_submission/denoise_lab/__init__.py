@@ -1,10 +1,9 @@
-"""HW3: noise models, Gaussian and adaptive denoising, filter analysis."""
+"""HW3: noise models, Gaussian and adaptive denoising."""
 
 from .denoise_experiment import DenoiseExperiment, DenoiseResults, psnr
 from .filters import (AdaptiveLocalFilter, GaussianFilter, ImageFilter,
                       LocalStatistics)
 from .grayscale_image import GrayscaleImage
-from .kernel_analysis import SpatialKernel
 from .noise import GaussianNoise, NoiseModel, PixelSaltPepperNoise
 
 __all__ = [
@@ -18,6 +17,5 @@ __all__ = [
     "LocalStatistics",
     "NoiseModel",
     "PixelSaltPepperNoise",
-    "SpatialKernel",
     "psnr",
 ]

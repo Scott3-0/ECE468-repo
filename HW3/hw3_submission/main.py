@@ -8,8 +8,8 @@ For an input image ``filename.jpg`` these eight files are written to
 * ``filename{G,SP}NoiseGFilter7.jpg``: 7x7 Gaussian filter, sigma = 1
 * ``filename{G,SP}NoiseAFilter.jpg``: adaptive local noise-reduction filter
 
-A summary figure of all eight results is also saved to
-``written/figures/`` for the write-up.
+Comparison figures of all eight results are also saved to
+``figures/``.
 
 Usage::
 
@@ -27,7 +27,7 @@ from denoise_lab.figures import ResultsFigure
 HW_DIR = Path(__file__).resolve().parent
 INPUT_DIR = HW_DIR / "input_images"
 OUTPUT_DIR = HW_DIR / "output_images"
-FIGURE_DIR = HW_DIR / "written" / "figures"
+FIGURE_DIR = HW_DIR / "figures"
 DEFAULT_SEED = 468
 
 

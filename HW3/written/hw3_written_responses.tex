@@ -2,290 +2,144 @@
 
 \usepackage[margin=1in]{geometry}
 \usepackage{amsmath, amssymb}
-\usepackage{graphicx}
 \usepackage{booktabs}
-\usepackage{float}
-\usepackage[hidelinks]{hyperref}
+\usepackage{enumitem}
 
-\graphicspath{{figures/}}
+\setlist{itemsep=4pt}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{8pt}
+\renewcommand{\arraystretch}{1.2}
 
 \newcommand{\E}{\mathbb{E}}
 \newcommand{\Var}{\operatorname{Var}}
 
-\title{ECE468/CS559: Homework 3}
-\author{Scott}
-\date{\today}
-
 \begin{document}
-\maketitle
 
-%======================================================================
+\begin{center}
+  {\Large ECE468/CS559: Homework 3}\\[4pt]
+  Scott \quad\textbullet\quad \today
+\end{center}
+
 \section*{Problem 1}
 
-The two filters are
 \[
-h(x,y)=\frac18\begin{bmatrix}1&2&1\\0&0&0\\-1&-2&-1\end{bmatrix},
+h=\frac18\begin{bmatrix}1&2&1\\0&0&0\\-1&-2&-1\end{bmatrix},
 \qquad
-w(x,y)=\frac18\begin{bmatrix}0&1&0\\1&4&1\\0&1&0\end{bmatrix},
-\]
-and the observation is $g=f+\eta$ with $\eta(x,y)$ i.i.d., $\E[\eta]=0$,
-$\Var[\eta]=\sigma^2=1$. Index the kernels by $s,t\in\{-1,0,1\}$, with $s$
-the row offset ($x$ direction). Filtering is linear, so for either kernel
-$k\in\{h,w\}$
-\[
-(k\star g)(x,y)=\underbrace{(k\star f)(x,y)}_{\text{content}}
-+\underbrace{(k\star\eta)(x,y)}_{\text{output noise}},
+w=\frac18\begin{bmatrix}0&1&0\\1&4&1\\0&1&0\end{bmatrix},
 \qquad
-(k\star \eta)(x,y)=\sum_{s=-1}^{1}\sum_{t=-1}^{1}k(s,t)\,\eta(x+s,y+t).
+g=f+\eta,\quad \sigma^2=1 .
 \]
-The two parts can be studied separately.
+
+Filtering is linear, so $k\star g = k\star f + k\star\eta$. The content and
+the noise can be treated separately.
 
 \subsection*{1) Output noise variance}
 
-The output noise has zero mean, since
-$\E[(k\star\eta)(x,y)]=\sum_{s,t}k(s,t)\,\E[\eta(x+s,y+t)]=0$. Its variance
-is
-\begin{align*}
-\Var\big[(k\star\eta)(x,y)\big]
-&=\E\Big[\Big(\sum_{s,t}k(s,t)\,\eta(x+s,y+t)\Big)^2\Big]
- =\sum_{s,t}\sum_{s',t'}k(s,t)\,k(s',t')\,
-   \E\big[\eta(x+s,y+t)\,\eta(x+s',y+t')\big]\\
-&=\sum_{s,t}\sum_{s',t'}k(s,t)\,k(s',t')\,\sigma^2\,\delta_{ss'}\delta_{tt'}
- =\sigma^2\sum_{s,t}k(s,t)^2 ,
-\end{align*}
-because independent zero-mean samples are uncorrelated:
-$\E[\eta(a)\eta(b)]=\sigma^2$ if $a=b$ and $0$ otherwise. So the noise
-variance is multiplied by the \emph{noise power gain} $\sum k^2$.
-
-\paragraph{Filter $h$.}
+Write each filter as a weighted sum of shifted deltas. Take the Laplacian
+as a reference:
 \[
-\sigma_h^2=\sigma^2\sum_{s,t}h(s,t)^2
-=\frac{1}{64}\big(1+4+1+0+0+0+1+4+1\big)
-=\frac{12}{64}=\frac{3}{16}=0.1875,
-\qquad \sigma_h\approx0.433 .
+\nabla^2 = \delta(x{+}1,y)+\delta(x{-}1,y)+\delta(x,y{+}1)
++\delta(x,y{-}1)-4\delta(x,y).
+\]
+Then $w$ is the identity plus an eighth of the Laplacian:
+\[
+w = \delta + \tfrac18\nabla^2
+  = \tfrac12\,\delta(x,y)
+  + \tfrac18\big[\delta(x{\pm}1,y)+\delta(x,y{\pm}1)\big],
+\]
+and $h$ is a difference of two weighted rows of deltas:
+\[
+h = \tfrac18\big[\delta(x{+}1,y{+}1)+2\delta(x{+}1,y)+\delta(x{+}1,y{-}1)\big]
+  - \tfrac18\big[\delta(x{-}1,y{+}1)+2\delta(x{-}1,y)+\delta(x{-}1,y{-}1)\big].
 \]
 
-\paragraph{Filter $w$.}
+Convolving $\eta$ with a shifted delta just shifts it,
+$\delta(x{-}x_i,y{-}y_i)\star\eta = \eta(x{-}x_i,y{-}y_i)$. So any filter
+$k=\sum_i a_i\,\delta(x{-}x_i,y{-}y_i)$ gives a weighted sum of shifted
+noise samples:
 \[
-\sigma_w^2=\sigma^2\sum_{s,t}w(s,t)^2
-=\frac{1}{64}\big(0+1+0+1+16+1+0+1+0\big)
-=\frac{20}{64}=\frac{5}{16}=0.3125,
-\qquad \sigma_w\approx0.559 .
+k\star\eta = \sum_i a_i\,\eta_i,
+\qquad \eta_i = \eta(x{-}x_i,\,y{-}y_i).
 \]
 
-\paragraph{Check in the frequency domain.}
-Both kernels are separable or nearly so, and their DTFTs
-$K(\omega_x,\omega_y)=\sum_{s,t}k(s,t)e^{-j(\omega_x s+\omega_y t)}$ are
-\begin{align*}
-H(\omega_x,\omega_y)&=\tfrac18\big(e^{j\omega_x}-e^{-j\omega_x}\big)
-  \big(e^{j\omega_y}+2+e^{-j\omega_y}\big)
-  =\tfrac{j}{2}\,\sin\omega_x\,(1+\cos\omega_y),\\
-W(\omega_x,\omega_y)&=\tfrac18\big(4+2\cos\omega_x+2\cos\omega_y\big)
-  =\tfrac12+\tfrac14(\cos\omega_x+\cos\omega_y).
-\end{align*}
-By Parseval, $\sum k^2=\frac{1}{4\pi^2}\iint_{[-\pi,\pi]^2}|K|^2\,d\omega$, the
-average of $|K|^2$ over the frequency square. Using
-$\overline{\cos}=0$, $\overline{\cos^2}=\overline{\sin^2}=\tfrac12$:
+The noise is white, $\E[\eta_i\eta_j] = \sigma^2\delta_{ij}$, so every
+cross term drops out:
 \[
-\overline{|H|^2}=\tfrac14\cdot\tfrac12\cdot\big(1+\tfrac12\big)=\tfrac{3}{16},
+\Var[k\star\eta]
+= \sum_i\sum_j a_i a_j\,\E[\eta_i\eta_j]
+= \sigma^2\sum_i a_i^2 .
+\]
+
+Plugging in the delta weights:
+\[
+\sigma_w^2 = \Big(\tfrac12\Big)^2 + 4\Big(\tfrac18\Big)^2
+           = \frac14+\frac1{16} = \frac{5}{16} = 0.3125,
 \qquad
-\overline{|W|^2}=\tfrac14+\tfrac1{16}\big(\tfrac12+\tfrac12\big)=\tfrac{5}{16},
+\sigma_h^2 = \frac{2\,(1^2+2^2+1^2)}{64} = \frac{3}{16} = 0.1875 .
 \]
-which agrees with the sums above. A Monte Carlo run
-(\texttt{problem1.py}, $1024\times1024$ samples of $N(0,1)$ noise) gives
-$0.1871$ for $h$ and $0.3121$ for $w$.
 
-\paragraph{So which has less noise?}
-Taken alone, $h$ leaves \emph{less} output noise than $w$
-($3/16<5/16$). That number cannot settle the question, because a filter
-that outputs zero for everything would have output noise variance $0$ and
-still be useless. A denoiser has to cut the noise \emph{and keep $f$}, so
-we also need to know what each filter does to the content.
+So $h$ leaves \emph{less} noise. That alone doesn't settle it, though: a
+filter that outputs all zeros has no noise either. We also need to see
+what happens to the image.
 
-\subsection*{2) Effect on the image content}
+\subsection*{2) Effect on image content}
 
-\paragraph{Constant region.}
-Let $f(x,y)=c$ over the $3\times3$ window. Then
+Take a constant region, $f = c$:
 \[
-(h\star f)(x,y)=c\sum_{s,t}h(s,t)=c\cdot\tfrac18(1+2+1-1-2-1)=0,
+h\star f = c\sum h = 0,
 \qquad
-(w\star f)(x,y)=c\sum_{s,t}w(s,t)=c\cdot\tfrac88=c.
+w\star f = c\sum w = c .
 \]
-Equivalently $H(0,0)=0$ and $W(0,0)=1$.
+
 \begin{itemize}
-\item $h$ maps every flat region to $0$, whatever its gray level. In a flat
-  region the output of $h$ is \emph{only} filtered noise: the signal part is
-  gone and the output SNR is $0$. If we treat $h\star g$ as an estimate of
-  $f$, the mean squared error in a flat region is
-  \[
-  \E\big[(h\star g-f)^2\big]=c^2+\tfrac{3}{16},
-  \]
-  which for typical gray levels ($c\approx100$) is about $10^4$.
-\item $w$ returns the flat region unchanged and only cuts the noise:
-  \[
-  \E\big[(w\star g-f)^2\big]=0^2+\tfrac{5}{16}=\tfrac{5}{16}
-  \]
-  which is $16/5=3.2$ times ($\approx5.1$\,dB) smaller than the input noise
-  variance $\sigma^2=1$.
+  \item \textbf{$h$ erases the image.} Every flat region becomes $0$, so
+    what is left there is pure noise. $h$ is the Sobel operator, an edge
+    detector ($\approx -\partial f/\partial x$), not a smoother.
+  \item \textbf{$w$ keeps the image.} Flat regions (and linear ramps) pass
+    through unchanged, and the noise drops from $1$ to $5/16$. $w$ is a
+    low-pass averaging filter; its only cost is slight edge blurring.
 \end{itemize}
-
-\paragraph{Linear ramp.}
-Let $f(x,y)=\alpha x+\beta y+c$. Because $w$ is symmetric
-($w(-s,-t)=w(s,t)$), its first moments vanish:
-$\sum_{s,t}s\,w(s,t)=\sum_{s,t}t\,w(s,t)=0$. So
-\[
-(w\star f)(x,y)=f(x,y)\sum w+\alpha\sum s\,w+\beta\sum t\,w=f(x,y):
-\]
-$w$ passes ramps unchanged as well. For $h$,
-$\sum_{s,t}s\,h(s,t)=\tfrac18\big[(-1)(1+2+1)+(1)(-1-2-1)\big]=-1$ and
-$\sum_{s,t}t\,h(s,t)=0$, so
-\[
-(h\star f)(x,y)=-\alpha,
-\]
-a constant equal to (minus) the slope in $x$. The code reproduces both
-results on the ramp $f=3x$: $w$ returns $f$ exactly and $h$ returns $-3$
-everywhere.
-
-\paragraph{What each filter is.}
-\begin{itemize}
-\item $h$ is the Sobel operator scaled by $1/8$:
-  $h=\tfrac18\,[1,0,-1]^{\mathsf T}[1,2,1]$, a central difference in $x$
-  combined with $[1,2,1]$ smoothing in $y$. Its output is
-  $\tfrac12\big(f(x-1,\cdot)-f(x+1,\cdot)\big)$ after smoothing in $y$,
-  which approximates $-\partial f/\partial x$. Its response
-  $|H|=\tfrac12|\sin\omega_x|(1+\cos\omega_y)$ is zero along the whole line
-  $\omega_x=0$ and peaks at $(\omega_x,\omega_y)=(\pm\pi/2,0)$. It is a
-  band-pass, derivative filter. It keeps only horizontal edges
-  (intensity changes along $x$), removes all flat and $x$-constant content,
-  and turns the image into a signed edge map, not a denoised image.
-\item $w$ is a weighted average (low-pass) filter. $W$ is real and
-  non-negative, $0\le W\le1$, with $W(0,0)=1$ and $W(\pi,\pi)=0$. It is
-  zero-phase, so nothing shifts. It passes the low frequencies where most
-  image energy is and attenuates the high frequencies where white noise is
-  spread evenly. Its only cost is mild blurring of sharp edges. Across a
-  unit step between two columns, the pixels next to the edge become
-  $1/8$ and $7/8$ instead of $0$ and $1$.
-\end{itemize}
-
-Figure~\ref{fig:p1} shows both responses and both filters applied to a
-noisy test image. The output of $h$ is zero-mean noise everywhere except
-along the single horizontal edge. The output of $w$ keeps every region and
-edge with visibly less noise.
-
-\begin{figure}[H]
-  \centering
-  \includegraphics[width=\linewidth]{problem1_filters.png}
-  \caption{Top: a row of the test image with $N(0,6^2)$ noise, and the
-  magnitude responses $|H|$ and $|W|$. Bottom: the noisy image and the two
-  filter outputs. The output of $h$ is shown with its own symmetric gray
-  scale, since its values are centred on $0$.}
-  \label{fig:p1}
-\end{figure}
 
 \subsection*{Conclusion}
 
 \begin{center}
 \begin{tabular}{lccc}
-\toprule
-Filter & Output noise variance $\sigma^2\sum k^2$ & DC gain $\sum k$ &
-Constant region $c\mapsto$\\
-\midrule
-$h$ & $3/16=0.1875$ & $0$ & $0$\\
-$w$ & $5/16=0.3125$ & $1$ & $c$\\
-\bottomrule
+  \toprule
+  & Noise variance & $\sum k$ & Constant $c \mapsto$ \\
+  \midrule
+  $h$ & $3/16$ & $0$ & $0$ \\
+  $w$ & $5/16$ & $1$ & $c$ \\
+  \bottomrule
 \end{tabular}
 \end{center}
 
-$\boldsymbol{w(x,y)}$ \textbf{is the right filter for denoising} $g$.
-It cuts the noise variance from $1$ to $5/16$ and keeps constant regions
-and linear ramps exactly, only slightly softening edges. Filter $h$
-leaves less noise ($3/16$), but only because it also removes the image:
-its DC gain is $0$, so it sends every flat region to $0$ and outputs an
-approximation of $-\partial f/\partial x$. That makes it an edge detector,
-not a denoiser.
+\textbf{$\boldsymbol{w}$ is the better denoiser.} It reduces the noise and
+preserves the image. $h$ has lower noise only because it removes the
+image along with it.
 
-%======================================================================
-\section*{Problem 2 (summary of code and results)}
+\section*{Problem 2 (results)}
 
-The code is in \texttt{main.py} (the \texttt{Denoise(filename)} entry
-point) and the \texttt{denoise\_lab} package, using NumPy, OpenCV and
-Matplotlib. Each step is a class: \texttt{GaussianNoise} and
-\texttt{PixelSaltPepperNoise} (noise models, each with its own per-pixel
-variance), \texttt{GaussianFilter} and \texttt{AdaptiveLocalFilter}
-(denoisers), and \texttt{DenoiseExperiment} (the pipeline and file names).
-The input was \texttt{Hollywood\_sign.jpg} ($1280\times853$), converted to
-grayscale, with random seed 468.
-
-\paragraph{Implementation notes.}
-\begin{itemize}
-\item $\eta_g\sim N(10, 32^2)$. All filtering is on the unclipped
-  floating-point noisy images, so the adaptive filter's assumption
-  $\sigma_n^2=1024$ holds. Images are rounded and clipped to $[0,255]$ only
-  when saved.
-\item Salt and pepper follows Eq.~(1) exactly, with $t_1,t_2\sim U[0,255]$.
-  For this image, $29.6\%$ of pixels became salt and $53.2\%$ pepper.
-\item Gaussian filters use a sampled, normalized $\sigma=1$ kernel, applied
-  separably with mirrored borders. The $3\times3$ kernel has centre weight
-  $0.204$ and $\sum k^2=0.126$; the $7\times7$ kernel has centre weight
-  $0.159$ and $\sum k^2=0.080$.
-\item The adaptive filter gets $m_L$ and $\sigma_L^2=\overline{z^2}-m_L^2$
-  from a $3\times3$ box filter. For numerical safety the gain
-  $\sigma_n^2/\sigma_L^2$ is set to $1$ where $\sigma_L^2\le10^{-8}$ and is
-  clipped to $[0,1]$ everywhere. When the noise is larger than the local
-  variance, the output is therefore the local mean $m_L$ and never
-  overshoots past it.
-\item For salt and pepper, $\sigma_n^2(x,y)=\sigma_s^2(x,y)$ is computed from
-  Eqs.~(3)--(4) using the clean $f(x,y)$, as the assignment specifies.
-  It averages $9293$ over the image (maximum $12\,599$) and is $0$ where
-  $f=0$ or $f=255$.
-\end{itemize}
-
-\paragraph{Results.} PSNR of each saved image against the clean grayscale
-image:
+\texttt{Denoise(filename)} in \texttt{main.py}, run on
+\texttt{Hollywood\_sign.jpg} (seed 468).
 
 \begin{center}
 \begin{tabular}{lcc}
-\toprule
- & Gaussian noise ($g$) & Salt and pepper ($s$)\\
-\midrule
-Noisy                         & 17.97 dB & \phantom{0}8.31 dB\\
-$3\times3$ Gaussian, $\sigma=1$ & 23.76 dB & 16.32 dB\\
-$7\times7$ Gaussian, $\sigma=1$ & 24.27 dB & 17.70 dB\\
-Adaptive, Eq.~(2)             & 23.40 dB & 15.75 dB\\
-\bottomrule
+  \toprule
+  PSNR vs.\ clean image & Gaussian noise & Salt and pepper \\
+  \midrule
+  Noisy                    & 17.97 dB & \phantom{0}8.31 dB \\
+  $3\times3$ Gaussian      & 23.76 dB & 16.32 dB \\
+  $7\times7$ Gaussian      & 24.27 dB & 17.70 dB \\
+  Adaptive                 & 23.40 dB & 15.75 dB \\
+  \bottomrule
 \end{tabular}
 \end{center}
 
-\begin{figure}[H]
-  \centering
-  \includegraphics[width=\linewidth]{Hollywood_sign_zoom.png}
-  \caption{A crop of the original image and the eight outputs (top row:
-  Gaussian noise; bottom row: salt and pepper).}
-  \label{fig:p2}
-\end{figure}
-
-\paragraph{Observations.}
 \begin{itemize}
-\item \emph{Gaussian noise.} All three filters gain about $6$\,dB. The
-  $7\times7$ filter is slightly better than the $3\times3$ one. With
-  $\sigma=1$ the $3\times3$ grid cuts off the Gaussian at $\pm1\sigma$, so
-  after normalization more weight sits at the centre and less noise is
-  averaged away ($\sum k^2$ of $0.126$ versus $0.080$). The adaptive
-  filter scores a little lower, but it keeps edges and texture sharper,
-  as in the letters and the fence in Fig.~\ref{fig:p2}. In flat regions
-  $\sigma_L^2<1024$ and the filter reduces to the $3\times3$ mean. Near
-  edges $\sigma_L^2\gg1024$, the gain is small, and the pixel is mostly
-  kept, noise included.
-\item \emph{Salt and pepper.} This noise is far from the zero-mean,
-  stationary model that linear filters suit. Its variance is about
-  $10^4$, and it is biased: $\E[s]=\mu_s\ne f$, with
-  $\overline{\mu_s-f}=14.6$ gray levels for this image. Linear smoothing
-  converges to $\mu_s$, not $f$, so PSNR stays below $18$\,dB even with the
-  $7\times7$ filter. Here $\sigma_s^2$ is usually much larger than
-  $\sigma_L^2$, so the adaptive filter mostly outputs the $3\times3$ local
-  mean. Where $f$ is near $0$ or $255$, $\sigma_s^2\to0$ and the noisy
-  value is kept, which leaves isolated black and white specks. An order
-  statistic filter such as the median would suit this noise better.
+  \item \textbf{Gaussian noise:} every filter gains about 6 dB. The
+    adaptive filter keeps edges sharper.
+  \item \textbf{Salt and pepper:} this noise is biased and very strong, so
+    linear filters can't fully remove it. A median filter would do better.
 \end{itemize}
 
 \end{document}

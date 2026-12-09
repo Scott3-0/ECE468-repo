@@ -1,0 +1,22 @@
+{
+  "config": {
+    "exp_id": "Baseline_ref",
+    "model_name": "Baseline",
+    "scale": 4,
+    "epochs": 10,
+    "batch_size": 64,
+    "learning_rate": 0.001,
+    "seed": 468
+  },
+  "status": "complete",
+  "backend": "keras 3.16.0 / torch",
+  "params": 61680,
+  "train_time_s": 71.01013660430908,
+  "best_checkpoint": "s4_Baseline_Baseline_ref_best.keras",
+  "latest_checkpoint": "s4_Baseline_Baseline_ref_latest.keras",
+  "best_epoch": 10,
+  "best_val_psnr": 24.408063419801564,
+  "best_train_psnr": 25.453819196536926,
+  "final_epoch": 10,
+  "final_val_psnr": 24.408063419801564
+}

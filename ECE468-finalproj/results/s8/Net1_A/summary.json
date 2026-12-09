@@ -1,0 +1,22 @@
+{
+  "config": {
+    "exp_id": "Net1_A",
+    "model_name": "Net1",
+    "scale": 8,
+    "epochs": 10,
+    "batch_size": 64,
+    "learning_rate": 0.001,
+    "seed": 468
+  },
+  "status": "complete",
+  "backend": "keras 3.16.0 / torch",
+  "params": 223264,
+  "train_time_s": 58.375917196273804,
+  "best_checkpoint": "s8_Net1_Net1_A_best.keras",
+  "latest_checkpoint": "s8_Net1_Net1_A_latest.keras",
+  "best_epoch": 10,
+  "best_val_psnr": 21.86286177944019,
+  "best_train_psnr": 22.926421751305714,
+  "final_epoch": 10,
+  "final_val_psnr": 21.86286177944019
+}

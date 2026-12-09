@@ -1,0 +1,26 @@
+# Environment and generated data
+.venv/
+__pycache__/
+Data/
+*.h5
+logs/
+
+# Provided dataset archive and the built submission ZIP (kept local only)
+images.zip
+ECE468_FinalProject2_ScottBremmer.zip
+
+# Checkpoints: keep only the 6 selected best models
+results/*/*/*.keras
+!results/*/best_models/
+!results/*/best_models/*_best.keras
+
+# LaTeX build files
+report_src/*.aux
+report_src/*.log
+report_src/*.fdb_latexmk
+report_src/*.fls
+report_src/*.out
+report_src/*.pdf
+
+# Local git helper (not part of the project)
+win/_git_*.bat

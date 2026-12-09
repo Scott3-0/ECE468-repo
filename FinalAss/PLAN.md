@@ -42,9 +42,7 @@ as in the assignment figure).
    Keras 3 `model.export(..., format="litert")`, make a dynamic int8
    weight version with `ai-edge-quantizer`, run both with the LiteRT
    interpreter (`ai-edge-litert`) on the test set and compare PSNR,
-   file size, speed and agreement with the Keras model. The deprecated
-   `tf.lite` API is not used.
-
+   file size, speed and agreement with the Keras model. 
 ## Software design (OOP, PEP 8)
 
 ```
